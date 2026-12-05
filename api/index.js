@@ -5,6 +5,11 @@
  * Bridges off-chain task specs / results with the on-chain EscrixEscrow contract.
  *
  * Base URL: https://api.escrix.dev/v1
+ *
+ * Verification runs automatically: a watcher polls both Base Sepolia and
+ * Base mainnet for ResultSubmitted events, runs the sandbox checks, and
+ * calls verify() on-chain with the verifier wallet. POST /v1/verify remains
+ * available for manual triggering (requires VERIFIER_KEY).
  */
 
 const express  = require('express')
@@ -59,38 +64,66 @@ const CONTRACTS = {
 
 const ACTIVE_NETWORK = process.env.NETWORK || 'baseSepolia'
 const CONTRACT_ADDRESS = CONTRACTS[ACTIVE_NETWORK].escrow
-const NETWORK = CONTRACTS[ACTIVE_NETWORK]
 
-// ── Verifier node on-chain signer (optional — set VERIFIER_PRIVATE_KEY env var) ───────
+// ── Verifier node on-chain signers (optional — set VERIFIER_PRIVATE_KEY env var) ──
 // Without this, the API only does off-chain verification and returns the verdict.
-// With it, the API automatically calls verify() on the smart contract.
+// With it, the watcher automatically calls verify() on both chains. The same
+// verifier wallet address must be authorized (setVerifier) on each chain's
+// escrow contract and hold a little ETH on each chain for gas.
 const ESCROW_ABI = [
   'function verify(bytes32 taskId, bool passed, string calldata note) external',
   'function getTask(bytes32 taskId) external view returns (tuple(address poster, address executor, uint256 rewardUsdc, uint256 executorBond, bytes32 specHash, bytes32 resultHash, uint8 status, uint256 createdAt, uint256 acceptedAt, uint256 verifiedAt, string verifierNote))',
+  'event ResultSubmitted(bytes32 indexed taskId, bytes32 resultHash)',
 ]
 
-let verifierSigner = null
-let escrowContract = null
-if (process.env.VERIFIER_PRIVATE_KEY) {
-  try {
-    const provider = new ethers.JsonRpcProvider(NETWORK.rpcUrl)
-    verifierSigner  = new ethers.Wallet(process.env.VERIFIER_PRIVATE_KEY, provider)
-    escrowContract  = new ethers.Contract(NETWORK.escrow, ESCROW_ABI, verifierSigner)
-    console.log(`Verifier node active: ${verifierSigner.address}`)
-  } catch (e) {
-    console.warn('VERIFIER_PRIVATE_KEY set but wallet init failed:', e.message)
+const STATUS_SUBMITTED = 2 // EscrixEscrow.Status.SUBMITTED
+
+const chains = {}
+for (const [name, cfg] of Object.entries(CONTRACTS)) {
+  const provider = new ethers.JsonRpcProvider(cfg.rpcUrl)
+  const readContract = new ethers.Contract(cfg.escrow, ESCROW_ABI, provider)
+  let signerContract = null
+  let signerAddress = null
+  if (process.env.VERIFIER_PRIVATE_KEY) {
+    try {
+      const signer = new ethers.Wallet(process.env.VERIFIER_PRIVATE_KEY, provider)
+      signerContract = new ethers.Contract(cfg.escrow, ESCROW_ABI, signer)
+      signerAddress = signer.address
+      console.log(`Verifier node active on ${name}: ${signerAddress}`)
+    } catch (e) {
+      console.warn(`VERIFIER_PRIVATE_KEY set but wallet init failed on ${name}:`, e.message)
+    }
+  }
+  chains[name] = {
+    provider,
+    readContract,
+    signerContract,
+    signerAddress,
+    lastScannedBlock: null,
+    lastScanAt: null,
+    lastVerified: null,
   }
 }
 
-// In-memory fallback removed — now using PostgreSQL via pool above
-
 // ── Health ────────────────────────────────────────────────────────────────────
 app.get('/health', (req, res) => {
+  const watcher = {}
+  for (const [name, c] of Object.entries(chains)) {
+    watcher[name] = {
+      enabled: !!c.signerContract,
+      verifier: c.signerAddress,
+      lastScannedBlock: c.lastScannedBlock,
+      lastScanAt: c.lastScanAt,
+      lastVerified: c.lastVerified,
+      pending: [...pendingTasks.values()].filter(p => p.name === name).length,
+    }
+  }
   res.json({
     status: 'ok',
     version: '0.1.0',
     chain: ACTIVE_NETWORK,
     contract: CONTRACT_ADDRESS,
+    watcher,
   })
 })
 
@@ -153,31 +186,17 @@ app.post('/v1/results', async (req, res) => {
   })
 })
 
-// ── POST /v1/verify — Trigger verification (Verifier Node only) ───────────────
-/**
- * Called by authorized Escrix Verifier Node after on-chain submitResult().
- * Runs the sandbox and calls verify() on the smart contract.
- *
- * Body: { task_id, spec_hash, verifier_key }
- */
-app.post('/v1/verify', async (req, res) => {
-  const { task_id, spec_hash, verifier_key } = req.body
+// ── Verification core (shared by POST /v1/verify and the watcher) ─────────────
+async function runVerification(taskId, specHash, networkName) {
+  const spec   = await dbGetSpec(specHash)
+  const result = await dbGetResult(taskId)
 
-  // Simple API key auth (replace with on-chain verifier node signature in prod)
-  if (verifier_key !== process.env.VERIFIER_KEY) {
-    return res.status(401).json({ error: 'Unauthorized verifier' })
-  }
-
-  const spec   = await dbGetSpec(spec_hash)
-  const result = await dbGetResult(task_id)
-
-  if (!spec)   return res.status(404).json({ error: 'Spec not found' })
-  if (!result) return res.status(404).json({ error: 'Result not found' })
+  if (!spec)   return { error: 'Spec not found',   httpStatus: 404 }
+  if (!result) return { error: 'Result not found', httpStatus: 404 }
 
   // Run Python verifier sandbox (inline, no external file dependency)
-  try {
-    const verifyInput = JSON.stringify({ spec, result })
-    const pyScript = `
+  const verifyInput = JSON.stringify({ spec, result })
+  const pyScript = `
 import json, sys, hashlib, subprocess, tempfile, textwrap
 from pathlib import Path
 
@@ -224,51 +243,170 @@ except Exception as e:
     print(json.dumps({'passed': False, 'note': str(e), 'result_hash': result_hash}))
 `
 
-    const proc = require('child_process').spawnSync(
-      'python3', ['-c', pyScript],
-      { input: verifyInput, encoding: 'utf-8', timeout: 30000 }
-    )
+  const proc = require('child_process').spawnSync(
+    'python3', ['-c', pyScript],
+    { input: verifyInput, encoding: 'utf-8', timeout: 30000 }
+  )
 
-    if (proc.error) throw proc.error
-    if (!proc.stdout || !proc.stdout.trim()) {
-      throw new Error(proc.stderr || 'Python verifier produced no output')
+  if (proc.error) throw proc.error
+  if (!proc.stdout || !proc.stdout.trim()) {
+    throw new Error(proc.stderr || 'Python verifier produced no output')
+  }
+
+  const outcome = JSON.parse(proc.stdout.trim())
+
+  // Auto-call verify() on-chain if the verifier signer is configured
+  let onchainTx = null
+  const signerContract = chains[networkName]?.signerContract
+  if (signerContract) {
+    try {
+      const tx = await signerContract.verify(taskId, outcome.passed, outcome.note)
+      await tx.wait()
+      onchainTx = tx.hash
+    } catch (err) {
+      console.error(`on-chain verify() failed on ${networkName}:`, err.shortMessage || err.message)
     }
+  }
 
-    const outcome = JSON.parse(proc.stdout.trim())
+  return {
+    task_id: taskId,
+    network: networkName,
+    passed: outcome.passed,
+    note: outcome.note,
+    result_hash: outcome.result_hash,
+    onchain_tx: onchainTx,
+  }
+}
 
-    // Auto-call verify() on-chain if verifier node is configured
-    let onchainTx = null
-    if (escrowContract) {
-      try {
-        const tx = await escrowContract.verify(task_id, outcome.passed, outcome.note)
-        await tx.wait()
-        onchainTx = tx.hash
-      } catch (err) {
-        console.error('on-chain verify() failed:', err.shortMessage || err.message)
-      }
-    }
+// ── POST /v1/verify — Trigger verification (Verifier Node only) ───────────────
+/**
+ * Called by authorized Escrix Verifier Node after on-chain submitResult().
+ * Runs the sandbox and calls verify() on the smart contract.
+ * The watcher normally does this automatically; this endpoint is the manual path.
+ *
+ * Body: { task_id, spec_hash, verifier_key, network? }
+ */
+app.post('/v1/verify', async (req, res) => {
+  const { task_id, spec_hash, verifier_key, network } = req.body
+
+  // Simple API key auth (replace with on-chain verifier node signature in prod)
+  if (verifier_key !== process.env.VERIFIER_KEY) {
+    return res.status(401).json({ error: 'Unauthorized verifier' })
+  }
+
+  const networkName = CONTRACTS[network] ? network : ACTIVE_NETWORK
+
+  try {
+    const out = await runVerification(task_id, spec_hash, networkName)
+    if (out.error) return res.status(out.httpStatus || 404).json({ error: out.error })
 
     res.json({
-      task_id,
-      passed:      outcome.passed,
-      note:        outcome.note,
-      result_hash: outcome.result_hash,
-      onchain_tx:  onchainTx,
-      message:     onchainTx
-        ? (outcome.passed ? '✅ Verified on-chain — USDC released to executor' : '❌ Verified on-chain — USDC refunded, bond slashed')
-        : (outcome.passed ? '✅ Passed — call verify(task_id, true, note) on-chain' : '❌ Failed — call verify(task_id, false, note) on-chain'),
+      task_id: out.task_id,
+      network: out.network,
+      passed: out.passed,
+      note: out.note,
+      result_hash: out.result_hash,
+      onchain_tx: out.onchain_tx,
+      message: out.onchain_tx
+        ? (out.passed ? '✅ Verified on-chain — USDC released to executor' : '❌ Verified on-chain — USDC refunded, bond slashed')
+        : (out.passed ? '✅ Passed — call verify(task_id, true, note) on-chain' : '❌ Failed — call verify(task_id, false, note) on-chain'),
     })
-
   } catch (err) {
     res.status(500).json({ error: 'Verification error', detail: err.message })
   }
 })
 
+// ── Auto-verification watcher ─────────────────────────────────────────────────
+// Polls both chains for ResultSubmitted events. For each task still in
+// SUBMITTED status, runs the sandbox and settles on-chain. Tasks whose spec
+// or result is not yet in the DB are kept in pendingTasks and retried each
+// cycle. Safe across restarts: on boot it rescans the last WATCHER_SCAN_BACK
+// blocks, and already-settled tasks are skipped by the status check.
+const WATCHER_INTERVAL_MS = Number(process.env.WATCHER_INTERVAL_MS || 30000)
+const WATCHER_SCAN_BACK   = Number(process.env.WATCHER_SCAN_BACK   || 20000)
+const LOG_CHUNK_BLOCKS    = 2000
+
+const pendingTasks = new Map() // "network:taskId" -> { name, taskId }
+const inFlight     = new Set()
+
+async function maybeVerify(name, taskId) {
+  const key = `${name}:${taskId}`
+  if (inFlight.has(key)) return
+  inFlight.add(key)
+  try {
+    const task = await chains[name].readContract.getTask(taskId)
+    if (Number(task.status) !== STATUS_SUBMITTED) {
+      pendingTasks.delete(key)
+      return
+    }
+    console.log(`[watcher:${name}] verifying task ${taskId}`)
+    const out = await runVerification(taskId, task.specHash, name)
+    if (out.error) {
+      console.warn(`[watcher:${name}] task ${taskId}: ${out.error} — will retry`)
+      pendingTasks.set(key, { name, taskId })
+      return
+    }
+    if (!out.onchain_tx) {
+      console.warn(`[watcher:${name}] task ${taskId}: sandbox verdict recorded but on-chain verify() did not land — will retry`)
+      pendingTasks.set(key, { name, taskId })
+      return
+    }
+    pendingTasks.delete(key)
+    chains[name].lastVerified = { taskId, passed: out.passed, tx: out.onchain_tx, at: Date.now() }
+    console.log(`[watcher:${name}] task ${taskId} passed=${out.passed} tx=${out.onchain_tx}`)
+  } catch (e) {
+    console.error(`[watcher:${name}] task ${taskId} failed:`, e.shortMessage || e.message)
+    pendingTasks.set(key, { name, taskId })
+  } finally {
+    inFlight.delete(key)
+  }
+}
+
+async function scanNetwork(name) {
+  const c = chains[name]
+  if (!c.signerContract) return
+  const latest = await c.provider.getBlockNumber()
+  if (c.lastScannedBlock == null) {
+    c.lastScannedBlock = Math.max(0, latest - WATCHER_SCAN_BACK)
+  }
+  let from = c.lastScannedBlock + 1
+  while (from <= latest) {
+    const to = Math.min(from + LOG_CHUNK_BLOCKS - 1, latest)
+    const logs = await c.readContract.queryFilter(
+      c.readContract.filters.ResultSubmitted(), from, to
+    )
+    for (const log of logs) {
+      await maybeVerify(name, log.args.taskId)
+    }
+    c.lastScannedBlock = to
+    from = to + 1
+  }
+  // Retry tasks that were SUBMITTED but could not be settled yet
+  for (const p of [...pendingTasks.values()]) {
+    if (p.name === name) await maybeVerify(name, p.taskId)
+  }
+  c.lastScanAt = Date.now()
+}
+
+async function watcherCycle() {
+  for (const name of Object.keys(chains)) {
+    try {
+      await scanNetwork(name)
+    } catch (e) {
+      console.error(`[watcher:${name}] scan failed:`, e.shortMessage || e.message)
+    }
+  }
+}
+
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000
 app.listen(PORT, () => {
   console.log(`Escrix API running on port ${PORT}`)
-  console.log(`Chain: Base Sepolia (testnet)`)
+  for (const [name, c] of Object.entries(chains)) {
+    console.log(`Chain ${name}: escrow ${CONTRACTS[name].escrow}, watcher ${c.signerContract ? 'ON' : 'OFF (no VERIFIER_PRIVATE_KEY)'}`)
+  }
+  watcherCycle()
+  setInterval(watcherCycle, WATCHER_INTERVAL_MS)
 })
 
 module.exports = app
