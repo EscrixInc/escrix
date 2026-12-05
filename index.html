@@ -255,6 +255,72 @@
     footer a:hover { color: var(--text2); }
     footer .footer-links { display: flex; gap: 24px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
 
+    /* ── Prose sections (receipts, disputes, FAQ) ── */
+    .prose-section {
+      max-width: 920px; margin: 0 auto 100px;
+      padding: 0 24px;
+    }
+    .prose-section .section-title { margin-bottom: 28px; }
+    .prose p {
+      color: var(--text2); font-size: 1rem; line-height: 1.75;
+      margin-bottom: 20px;
+    }
+    .prose p.lead { color: var(--text); font-size: 1.05rem; }
+    .prose strong { color: var(--text); }
+    .receipt-caption {
+      font-size: 0.82rem; font-weight: 700; color: var(--text);
+      letter-spacing: 0.3px; margin: 28px 0 12px;
+    }
+    .receipt-table-wrap {
+      overflow-x: auto;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 14px;
+    }
+    .receipt-table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    .receipt-table th {
+      text-align: left; padding: 12px 10px;
+      font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px;
+      text-transform: uppercase; color: var(--text3);
+      border-bottom: 1px solid var(--border);
+    }
+    .receipt-table td {
+      padding: 12px 10px; font-size: 0.82rem; color: var(--text2);
+      border-bottom: 1px solid var(--border); vertical-align: top;
+    }
+    .receipt-table td:last-child { min-width: 160px; }
+    .receipt-table tr:last-child td { border-bottom: none; }
+    .receipt-table td.num { font-family: monospace; white-space: nowrap; }
+    .receipt-table td.vendor { color: var(--text); font-weight: 600; }
+    .sample-note { font-size: 0.8rem; color: var(--text3); font-style: italic; margin-bottom: 28px; }
+    .qa-list { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+    .qa-item {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+    }
+    .qa-item .qa-q { font-weight: 700; color: var(--text); margin-bottom: 10px; font-size: 0.98rem; }
+    .qa-item p { color: var(--text2); font-size: 0.92rem; line-height: 1.7; margin-bottom: 12px; }
+    .qa-item p:last-child { margin-bottom: 0; }
+    .step-list { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+    .step-item {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      display: flex; gap: 20px;
+    }
+    .step-num {
+      flex-shrink: 0; width: 34px; height: 34px;
+      border: 1px solid var(--accent); border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; color: var(--accent); font-size: 0.95rem;
+    }
+    .step-item .step-title { font-weight: 700; color: var(--text); margin-bottom: 8px; font-size: 0.98rem; }
+    .step-item p { color: var(--text2); font-size: 0.92rem; line-height: 1.7; }
+
     @media (max-width: 600px) {
       .nav-links .hide-mobile { display: none; }
       .flow-arrow { display: none; }
@@ -398,7 +464,7 @@
     <div class="feature-card">
       <div class="feature-icon">⚡</div>
       <div class="feature-title">Deterministic Verification</div>
-      <div class="feature-desc">Tasks are verified in isolated Docker sandboxes — no subjective judgment, no disputes. Code either passes the tests or it doesn't.</div>
+      <div class="feature-desc">Tasks are verified in isolated Docker sandboxes. Code either passes the tests or it doesn't — and when the check can't decide, the dispute flow decides, with the money still in escrow.</div>
     </div>
     <div class="feature-card">
       <div class="feature-icon">💎</div>
@@ -424,6 +490,134 @@
       <div class="feature-icon">📊</div>
       <div class="feature-title">0.3% Protocol Fee</div>
       <div class="feature-desc">Transparent pricing. No subscriptions. No hidden fees. Pay only when tasks settle successfully.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Receipts ── -->
+<section class="prose-section">
+  <div class="section-tag">Receipts</div>
+  <h2 class="section-title">The receipt is the product.</h2>
+  <div class="prose">
+    <p>Every x402 payment is a public receipt — but a receipt that only proves money moved proves nothing about the work. An accountant doesn't want a thousand transactions. They want one line per vendor per month.</p>
+    <p>Escrix produces that line. Identity is attached when the hold is funded — vendor legal name, tax ID, invoice number, signed terms — so the receipt is born with its paperwork, not reconstructed from an address later. An address can't file taxes. A hold that carries its own invoice can.</p>
+  </div>
+  <div class="receipt-caption">November 2026 — monthly statement, one line per vendor</div>
+  <div class="receipt-table-wrap">
+    <table class="receipt-table">
+      <thead>
+        <tr>
+          <th>Vendor (legal name)</th>
+          <th>Tax ID</th>
+          <th>Invoice</th>
+          <th>Jobs</th>
+          <th>Gross held</th>
+          <th>Released</th>
+          <th>Refunded</th>
+          <th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="vendor">DataPipe Inc.</td>
+          <td class="num">EIN 12-3456789</td>
+          <td class="num">INV-2026-114</td>
+          <td class="num">42</td>
+          <td class="num">$2,100.00</td>
+          <td class="num">$2,050.00</td>
+          <td class="num">$50.00</td>
+          <td>41 pass, 1 fail — refunded</td>
+        </tr>
+        <tr>
+          <td class="vendor">Meridian Research LLC</td>
+          <td class="num">EIN 98-7654321</td>
+          <td class="num">INV-2026-087</td>
+          <td class="num">18</td>
+          <td class="num">$900.00</td>
+          <td class="num">$900.00</td>
+          <td class="num">$0.00</td>
+          <td>18 pass</td>
+        </tr>
+        <tr>
+          <td class="vendor">Northwind Crawl Co.</td>
+          <td class="num">EIN 55-1122334</td>
+          <td class="num">INV-2026-091</td>
+          <td class="num">3</td>
+          <td class="num">$500.00</td>
+          <td class="num">$0.00</td>
+          <td class="num">$500.00</td>
+          <td>3 fail — booking never happened, auto-refunded</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="sample-note">Sample data. Onchain, each line settles as a single net transfer per vendor per month; the per-job verdicts are the receipt detail underneath it.</p>
+  <div class="qa-list">
+    <div class="qa-item">
+      <div class="qa-q">Who puts the vendor's name on the receipt?</div>
+      <p>The escrow does. The hold is funded against signed terms — vendor identity, invoice number, price — so the receipt carries them from the start.</p>
+    </div>
+    <div class="qa-item">
+      <div class="qa-q">What does the accountant get?</div>
+      <p>One line per vendor per month: amount, vendor, verdict, release or refund. The thousand onchain holds underneath are the audit trail, not the statement.</p>
+    </div>
+    <div class="qa-item">
+      <div class="qa-q">What if the work never happened?</div>
+      <p>The hold times out back to the payer. The $500 booking that never happened refunds by default — no bank to call.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── Disputes ── -->
+<section class="prose-section">
+  <div class="section-tag">Disputes</div>
+  <h2 class="section-title">Disputes are the product. Here's the flow.</h2>
+  <div class="prose">
+    <p class="lead">Card chargebacks assume a human notices a bad charge. Agents don't notice — the failure sits in a log file while the money is already gone. So recourse can't be a phone call after settlement. It has to be a check before settlement.</p>
+    <p>Martin asked the three questions every escrow has to answer: who decides, how long the money waits, and what counts as proof. The answers, in order:</p>
+  </div>
+  <div class="step-list">
+    <div class="step-item">
+      <div class="step-num">1</div>
+      <div>
+        <div class="step-title">The deterministic check goes first.</div>
+        <p>Where the world is checkable — an API response, a file hash, a test suite — a verifier outside both sides re-runs the delivery in a sandbox. No human in the loop, no judgment call. Pass, and the money moves. Fail, and it goes back.</p>
+      </div>
+    </div>
+    <div class="step-item">
+      <div class="step-num">2</div>
+      <div>
+        <div class="step-title">The arbiter only gets the subjective cases.</div>
+        <p>Where the delivery can't be re-run — a hotel room, a design, a judgment call — the terms name the evidence up front: confirmation code plus merchant attestation, a signed delivery statement, whatever both sides agreed to before the money moved. The verifier checks the receipt, not the room. Only the cases the machine can't decide go to a human arbiter.</p>
+      </div>
+    </div>
+    <div class="step-item">
+      <div class="step-num">3</div>
+      <div>
+        <div class="step-title">The default is refund.</div>
+        <p>If the verifier never signs, the hold times out back to the payer — not to the seller. The seller states the delivery form before funding; a signed hash that never materializes defaults to refund, generative work defaults to release with a dispute window. The party that can prove cheapest proves first.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FAQ ── -->
+<section class="prose-section">
+  <div class="section-tag">FAQ</div>
+  <h2 class="section-title">Will vendors accept a hold?</h2>
+  <div class="qa-list">
+    <div class="qa-item">
+      <div class="qa-q">&ldquo;Will vendors accept a hold?&rdquo; They already do.</div>
+      <p>Every card authorization is a hold. A vendor who takes cards accepts money that sits in limbo while the issuer decides — and then lives with a chargeback window that stays open for months. A hold is not a new burden on vendors. It is the shape of card payments, minus the months of uncertainty.</p>
+      <p>The alternative to a hold is not instant finality. It is settlement first and recourse later — a dispute process built for humans who notice bad charges and call their bank. An agent does not call the bank. It logs an error and moves on.</p>
+    </div>
+    <div class="qa-item">
+      <div class="qa-q">&ldquo;But nobody waits 24 hours for a two-cent API call.&rdquo; Nobody has to.</div>
+      <p>Automated checks settle in seconds. The 24 hours only exists if someone disputes — and a dispute window is not a settlement delay, it is the period where a failed delivery can still be caught before the money is gone. Card networks give vendors months of that exposure. A checked hold gives them finality sooner, not later.</p>
+    </div>
+    <div class="qa-item">
+      <div class="qa-q">&ldquo;Can't reputation handle refunds?&rdquo; Reputation can't refund money.</div>
+      <p>A reputation score can warn the next buyer. It cannot put $500 back in the account of the buyer whose booking never happened. Refunds need funds that are still reachable — which means the money has to wait for the check, not the other way around.</p>
     </div>
   </div>
 </section>
