@@ -1,0 +1,29 @@
+# Smithery manifest for the Escrix MCP server (stdio).
+# Smithery reads this file from the repository root to build the install UI.
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      apiUrl:
+        type: string
+        default: https://api.escrix.dev
+        description: Escrix API base URL. Leave as the default unless you run your own Escrix API deployment.
+      baseRpcUrl:
+        type: string
+        default: https://base-rpc.publicnode.com
+        description: Base mainnet RPC endpoint used for on-chain escrow reads.
+      baseSepoliaRpcUrl:
+        type: string
+        default: https://base-sepolia-rpc.publicnode.com
+        description: Base Sepolia RPC endpoint used for on-chain escrow reads.
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', '@escrix/mcp-server'],
+      env: {
+        ESCRIX_API_URL: config.apiUrl || 'https://api.escrix.dev',
+        ESCRIX_BASE_RPC_URL: config.baseRpcUrl || 'https://base-rpc.publicnode.com',
+        ESCRIX_BASE_SEPOLIA_RPC_URL: config.baseSepoliaRpcUrl || 'https://base-sepolia-rpc.publicnode.com',
+      },
+    })

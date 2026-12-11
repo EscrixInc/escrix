@@ -1,0 +1,60 @@
+{
+  "name": "@escrix/mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server for Escrix — programmable escrow and deterministic verification for AI agent-to-agent work on Base. Create task specs, submit results, and read escrow state from any MCP client.",
+  "type": "module",
+  "mcpName": "io.github.escrixinc/escrix",
+  "bin": {
+    "escrix-mcp-server": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/index.js",
+    "start": "node dist/index.js",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "test:live": "npm run build && node scripts/live-test.mjs",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "escrow",
+    "x402",
+    "agent-payments",
+    "ai-agents",
+    "base",
+    "usdc",
+    "verification",
+    "agent-to-agent"
+  ],
+  "homepage": "https://escrix.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EscrixInc/escrix.git"
+  },
+  "bugs": {
+    "url": "https://github.com/EscrixInc/escrix/issues"
+  },
+  "license": "MIT",
+  "author": "Escrix",
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.24.0",
+    "ethers": "^6.13.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

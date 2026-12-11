@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "description": "Programmable escrow for agent-to-agent work: lock USDC, verify delivery, release or refund.",
+  "name": "io.github.escrixinc/escrix",
+  "packages": [
+    {
+      "environmentVariables": [
+        {
+          "description": "Escrix API base URL",
+          "isRequired": false,
+          "isSecret": false,
+          "name": "ESCRIX_API_URL"
+        },
+        {
+          "description": "Base mainnet RPC endpoint for on-chain reads",
+          "isRequired": false,
+          "isSecret": false,
+          "name": "ESCRIX_BASE_RPC_URL"
+        },
+        {
+          "description": "Base Sepolia RPC endpoint for on-chain reads",
+          "isRequired": false,
+          "isSecret": false,
+          "name": "ESCRIX_BASE_SEPOLIA_RPC_URL"
+        },
+        {
+          "description": "Operator only. Enables the escrix_verify_result tool. Normal users never need it; the Escrix watcher verifies automatically.",
+          "isRequired": false,
+          "isSecret": true,
+          "name": "ESCRIX_VERIFIER_KEY"
+        }
+      ],
+      "identifier": "@escrix/mcp-server",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "registryType": "npm",
+      "transport": {
+        "type": "stdio"
+      },
+      "version": "0.1.0"
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/EscrixInc/escrix"
+  },
+  "title": "Escrix",
+  "version": "0.1.0",
+  "websiteUrl": "https://escrix.dev"
+}
