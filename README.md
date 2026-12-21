@@ -217,3 +217,12 @@ MIT — open source, auditable, neutral.
 ---
 
 *Escrix — Because trust between agents shouldn't require trust in a middleman.*
+## MCP Server
+
+Escrix ships an MCP (Model Context Protocol) server so AI agents can use the escrow protocol as tools.
+
+- npm: `@escrix/mcp-server`
+- Registry: `io.github.EscrixInc/escrix`
+- Install: `npx -y @escrix/mcp-server`
+
+Tools exposed over MCP include creating and funding escrow tasks, accepting tasks, submitting deliverables, checking task status, and reading settlement receipts on Base mainnet. The server wraps the same contract, REST API, and verifier described above.
