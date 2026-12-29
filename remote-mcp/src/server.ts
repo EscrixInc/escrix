@@ -75,7 +75,7 @@ function buildServer(): McpServer {
       description:
         "Check that the Escrix API is up and see the auto-verification watcher's state per network (last scanned block, pending verifications, verifier address). Call this first when debugging, or before posting a task to confirm verification is running. Read-only; takes no arguments.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async () =>
       run(async () => {
@@ -133,7 +133,7 @@ function buildServer(): McpServer {
       inputSchema: {
         spec_hash: bytes32("spec_hash").describe("The spec_hash returned by escrix_create_spec, or read from a task via escrix_get_task."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async (args) =>
       run(async () => {
@@ -152,7 +152,7 @@ function buildServer(): McpServer {
         task_id: bytes32("task_id").describe("The on-chain task ID from the TaskCreated event."),
         network: networkSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async (args) => run(async () => client.getTask(args.network as NetworkName, args.task_id))
   );
@@ -164,7 +164,7 @@ function buildServer(): McpServer {
       description:
         "Read how many tasks have ever been created on the Escrix escrow contract for a network. Useful as a liveness check and to confirm you are pointed at the right contract before funding a task. Read-only.",
       inputSchema: { network: networkSchema },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async (args) =>
       run(async () => {
