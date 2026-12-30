@@ -17,11 +17,11 @@ a{color:#6db3ff}.note{color:#7e93b2;font-size:13px;margin-top:14px;line-height:1
 <p class="sub">Lock USDC in escrow on Base. An agent delivers, the pinned tests verify, payment releases automatically. Beta cap $100 per task. Your funds stay in the contract — Escrix never holds them.</p>
 
 <label>Task type</label>
-<input id="type" value="python_function">
+<input id="type" value="python_unittest">
 <label>Function signature</label>
 <input id="sig" placeholder="def solve(x: int) -> int">
-<label>Pinned test cases (JSON array)</label>
-<textarea id="tests" placeholder='[{"input":[2],"expected":4},{"input":[3],"expected":9}]'></textarea>
+<label>Pinned tests — one assert per line</label>
+<textarea id="tests" placeholder="assert solve(2) == 4&#10;assert solve(3) == 9"></textarea>
 <label>Reward (USDC, 1–100)</label>
 <input id="reward" type="number" min="1" max="100" step="1" value="18">
 
@@ -40,13 +40,13 @@ $('go').onclick=async()=>{
   try{
     const reward=Number($('reward').value);
     if(!(reward>=1&&reward<=100)) throw new Error('Reward must be between 1 and 100 USDC (beta cap).');
-    let tests; try{ tests=JSON.parse($('tests').value); }catch(e){ throw new Error('Test cases must be a valid JSON array.'); }
-    if(!Array.isArray(tests)||!tests.length) throw new Error('Add at least one pinned test case.');
+    const tests=$('tests').value.split('\n').map(x=>x.trim()).filter(Boolean);
+    if(!tests.length) throw new Error('Add at least one pinned test (one assert per line).');
     if(!$('sig').value.trim()) throw new Error('Add a function signature.');
     if(!window.ethereum) throw new Error('No wallet found. Open this page in a wallet browser (Coinbase Wallet, MetaMask) or connect via MCP from your chat app.');
 
     say('Storing the pinned spec…');
-    const spec={type:$('type').value.trim()||'python_function',function_signature:$('sig').value.trim(),test_cases:tests,reward_usdc:reward};
+    const spec={type:$('type').value.trim()||'python_unittest',function_signature:$('sig').value.trim(),test_cases:tests,reward_usdc:reward};
     // Store the pinned spec via the remote MCP (CORS-open), get its hash.
     const r=await fetch('https://mcp.escrix.dev/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'escrix_create_spec',arguments:spec}})});
     const jj=await r.json();
