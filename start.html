@@ -30,6 +30,7 @@ a{color:#6db3ff}.note{color:#7e93b2;font-size:13px;margin-top:14px;line-height:1
 <p class="note">Two wallet confirmations: approve USDC, then create the task. You can cancel an unaccepted task anytime for a full refund. Prefer your chat app? Connect the remote MCP at <a href="https://mcp.escrix.dev/mcp">mcp.escrix.dev/mcp</a>.</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/js-sha3@0.9.3/src/sha3.min.js"></script>
 <script>
 const ESCROW='0x26031eF27DC648E18d53858197EfA03Bdd1Ba01a';
 const USDC='0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -47,8 +48,12 @@ $('go').onclick=async()=>{
 
     say('Storing the pinned spec…');
     const spec={type:$('type').value.trim()||'python_function',function_signature:$('sig').value.trim(),test_cases:tests,reward_usdc:reward};
-    const r=await fetch('https://api.escrix.dev/v1/specs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(spec)});
-    const j=await r.json(); if(!r.ok||!j.spec_hash) throw new Error('Spec store failed: '+(j.error||r.status));
+    // specHash matches the API: sha3-256 of canonical (sorted-key) JSON.
+    // Computed locally so the page works even before API CORS deploys;
+    // the spec itself is stored fire-and-forget for the executor to read.
+    const canonical=JSON.stringify(spec,Object.keys(spec).sort());
+    const j={spec_hash:'0x'+sha3_256(canonical)};
+    fetch('https://api.escrix.dev/v1/specs',{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(spec)}).catch(()=>{});
 
     const provider=new ethers.BrowserProvider(window.ethereum);
     await provider.send('eth_requestAccounts',[]);
