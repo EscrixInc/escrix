@@ -18,7 +18,7 @@ nav{position:sticky;top:0;background:rgba(10,15,30,.92);backdrop-filter:blur(12p
 nav .links{display:flex;gap:22px;align-items:center}
 nav a{color:var(--text2);text-decoration:none;font-size:15px}
 nav a.cta{background:var(--accent);color:#fff;padding:8px 16px;border-radius:9px;font-weight:700;white-space:nowrap}
-@media(max-width:560px){nav .links a:not(.cta){display:none}}
+@media(max-width:560px){nav .links a:not(.cta):not(.keep){display:none}}
 main{max-width:880px;margin:0 auto;padding:64px 24px 40px;text-align:center}
 h1{font-size:clamp(34px,6vw,54px);line-height:1.12;letter-spacing:-.5px}
 h1 span{color:var(--accent2)}
@@ -49,7 +49,7 @@ footer a{color:var(--text2);text-decoration:none;margin:0 10px}
 <nav>
   <a class="logo" href="/"><span class="mark">E</span>Escrix</a>
   <div class="links">
-    <a href="/tasks.html">Open tasks</a>
+    <a class="keep" href="/tasks.html">Open tasks</a>
     <a href="https://github.com/EscrixInc/escrix" target="_blank" rel="noopener">GitHub</a>
     <a href="https://x.com/EscrixInc" target="_blank" rel="noopener">@EscrixInc</a>
     <a class="cta" href="/start.html">Start a task</a>
