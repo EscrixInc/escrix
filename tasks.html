@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open tasks · Escrix</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0f1e;color:#f0f4ff;margin:0;padding:32px 18px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:30px;margin:0 0 6px}.sub{color:#8ba3c7;line-height:1.55}
+a{color:#6db3ff}
+.card{background:#0f1628;border:1px solid #1e2d50;border-radius:16px;padding:20px;margin-top:16px}
+.top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.reward{font-size:24px;font-weight:800;color:#3ECF8E}
+.sig{font-family:ui-monospace,monospace;font-size:15px;margin-top:8px;word-break:break-all}
+.meta{color:#8ba3c7;font-size:13px;margin-top:8px;line-height:1.6;word-break:break-all}
+pre{background:#0a0f1e;border:1px solid #1e2d50;border-radius:10px;padding:12px;overflow:auto;font-size:13px;color:#bcd0ea}
+button{margin-top:14px;padding:12px 22px;border:0;border-radius:11px;background:#2f7bff;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#12351f;color:#3ECF8E}
+.badge.closed{background:#2a2f45;color:#8ba3c7}
+#status{color:#8ba3c7;margin-top:20px}
+</style></head><body><div class="wrap">
+<h1>Open tasks</h1>
+<p class="sub">Escrow is already locked on Base. Accept a task with a 5% bond, deliver against the pinned tests, and payment releases automatically when they pass. <a href="/start.html">Post a task →</a></p>
+<div id="list"><p id="status">Loading tasks from Base…</p></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+const ESCROW='0x26031eF27DC648E18d53858197EfA03Bdd1Ba01a';
+const USDC='0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const ABI=[
+ 'function getTask(bytes32) view returns (tuple(address poster,address executor,uint256 rewardUsdc,uint256 executorBond,bytes32 specHash,bytes32 resultHash,uint8 status,uint256 createdAt,uint256 acceptedAt,uint256 verifiedAt,string verifierNote))',
+ 'function acceptTask(bytes32)',
+ 'event TaskCreated(bytes32 indexed taskId,address poster,uint256 rewardUsdc,bytes32 specHash)'];
+const STATUS=['OPEN','ACCEPTED','SUBMITTED','VERIFIED_PASS','VERIFIED_FAIL','DISPUTED','CANCELLED'];
+const rpc=new ethers.JsonRpcProvider('https://mainnet.base.org');
+const escrow=new ethers.Contract(ESCROW,ABI,rpc);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function specOf(hash){
+  try{
+    const r=await fetch('https://mcp.escrix.dev/mcp',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'escrix_get_spec',arguments:{spec_hash:hash}}})});
+    const j=await r.json(); const t=j?.result?.content?.[0]?.text||'';
+    return JSON.parse(t);
+  }catch(e){ return null; }
+}
+
+async function load(){
+  const list=document.getElementById('list');
+  try{
+    const latest=await rpc.getBlockNumber();
+    const logs=[];
+    for(let to=latest; to>Math.max(0,latest-2000000); to-=100000){
+      logs.push(...await escrow.queryFilter(escrow.filters.TaskCreated(), Math.max(0,to-99999), to));
+    }
+    const seen=new Map();
+    for(const l of logs) seen.set(l.args.taskId,l);
+    const rows=[];
+    for(const [taskId] of seen){
+      const t=await escrow.getTask(taskId);
+      rows.push({taskId,t});
+    }
+    rows.sort((a,b)=>Number(b.t.createdAt-a.t.createdAt));
+    const open=rows.filter(r=>Number(r.t.status)===0);
+    const rest=rows.filter(r=>Number(r.t.status)!==0).slice(0,10);
+    if(!rows.length){ list.innerHTML='<p id="status">No tasks yet. <a href="/start.html">Post the first one →</a></p>'; return; }
+    list.innerHTML='';
+    for(const r of [...open,...rest]){
+      const {taskId,t}=r; const st=STATUS[Number(t.status)]||t.status;
+      const reward=ethers.formatUnits(t.rewardUsdc,6);
+      const bond=(Number(reward)*0.05).toFixed(2);
+      const when=new Date(Number(t.createdAt)*1000).toLocaleString();
+      const div=document.createElement('div'); div.className='card';
+      div.innerHTML=`<div class="top"><span class="reward">$${reward} USDC</span>
+        <span class="badge ${st==='OPEN'?'':'closed'}">${st}</span></div>
+        <div class="sig" data-sig>Loading spec…</div>
+        <div data-tests></div>
+        <div class="meta">Posted ${when} · Bond to accept $${bond} (5%, returned on pass)<br>Task ${taskId}</div>
+        ${st==='OPEN'?`<button data-accept="${taskId}" data-reward="${reward}">Accept task</button> <span data-msg></span>`:''}`;
+      list.appendChild(div);
+      specOf(t.specHash).then(spec=>{
+        const sigEl=div.querySelector('[data-sig]'), testEl=div.querySelector('[data-tests]');
+        if(spec){ sigEl.textContent=spec.function_signature||spec.type||'';
+          if(spec.test_cases) testEl.innerHTML='<pre>'+esc([].concat(spec.test_cases).join('\n'))+'</pre>';
+        } else sigEl.textContent='Spec '+t.specHash;
+      });
+    }
+    list.querySelectorAll('[data-accept]').forEach(btn=>btn.onclick=()=>accept(btn));
+  }catch(e){ list.innerHTML='<p id="status">Could not load tasks: '+esc(e.message)+'</p>'; }
+}
+
+async function accept(btn){
+  const msg=btn.parentElement.querySelector('[data-msg]');
+  btn.disabled=true;
+  try{
+    if(!window.ethereum) throw new Error('No wallet found — open in a wallet browser, or accept via MCP/SDK.');
+    const provider=new ethers.BrowserProvider(window.ethereum);
+    await provider.send('eth_requestAccounts',[]);
+    if((await provider.getNetwork()).chainId!==8453n){
+      try{ await provider.send('wallet_switchEthereumChain',[{chainId:'0x2105'}]); }
+      catch(e){ throw new Error('Switch your wallet to Base mainnet and retry.'); }
+    }
+    const signer=await provider.getSigner();
+    const bond=ethers.parseUnits((Number(btn.dataset.reward)*0.05).toFixed(6),6);
+    const usdc=new ethers.Contract(USDC,['function approve(address,uint256) returns (bool)','function allowance(address,address) view returns (uint256)'],signer);
+    if((await usdc.allowance(await signer.getAddress(),ESCROW))<bond){
+      msg.textContent='Confirm the bond approval…';
+      await (await usdc.approve(ESCROW,bond)).wait();
+    }
+    msg.textContent='Confirm accepting…';
+    const tx=await new ethers.Contract(ESCROW,ABI,signer).acceptTask(btn.dataset.accept);
+    await tx.wait();
+    msg.innerHTML='✅ Accepted. Deliver against the pinned tests, then submit your result. <a target="_blank" href="https://basescan.org/tx/'+tx.hash+'">Receipt</a>';
+    btn.remove();
+  }catch(e){ msg.textContent='⚠️ '+(e.shortMessage||e.message); btn.disabled=false; }
+}
+load();
+</script></body></html>
