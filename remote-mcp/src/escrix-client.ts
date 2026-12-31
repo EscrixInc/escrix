@@ -195,7 +195,7 @@ export function createClient(env: NodeJS.ProcessEnv = process.env) {
       try {
         const provider = c.runner as JsonRpcProvider;
         const latest = await provider.getBlockNumber();
-        for (let to = latest; to > Math.max(0, latest - 2_000_000); to -= 10_000) {
+        for (let to = latest; to > Math.max(0, latest - 200_000); to -= 10_000) {
           logs.push(...(await c.queryFilter(c.filters.TaskCreated(), Math.max(0, to - 9_999), to)));
         }
       } catch (err) {
