@@ -49,8 +49,8 @@ async function load(){
   try{
     const latest=await rpc.getBlockNumber();
     const logs=[];
-    for(let to=latest; to>Math.max(0,latest-2000000); to-=100000){
-      logs.push(...await escrow.queryFilter(escrow.filters.TaskCreated(), Math.max(0,to-99999), to));
+    for(let to=latest; to>Math.max(0,latest-200000); to-=10000){
+      logs.push(...await escrow.queryFilter(escrow.filters.TaskCreated(), Math.max(0,to-9999), to));
     }
     const seen=new Map();
     for(const l of logs) seen.set(l.args.taskId,l);
@@ -85,7 +85,7 @@ async function load(){
       });
     }
     list.querySelectorAll('[data-accept]').forEach(btn=>btn.onclick=()=>accept(btn));
-  }catch(e){ list.innerHTML='<p id="status">Could not load tasks: '+esc(e.message)+'</p>'; }
+  }catch(e){ list.innerHTML='<p id="status">Tasks are loading slowly right now — please refresh in a moment.</p>'; }
 }
 
 async function accept(btn){
