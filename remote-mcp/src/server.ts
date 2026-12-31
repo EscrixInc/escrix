@@ -179,6 +179,21 @@ function buildServer(): McpServer {
       })
   );
 
+  server.registerTool(
+    "escrix_list_open_tasks",
+    {
+      title: "List open escrow tasks (the task board)",
+      description:
+        "Browse tasks whose USDC reward is already locked in escrow and waiting for an executor: reward, 5% bond to accept, poster, pinned spec with test cases, and task_id. This is the public board — check it to find paid work, then accept on-chain with your wallet or @escrix/sdk. Read-only.",
+      inputSchema: {
+        network: networkSchema,
+        limit: z.number().int().min(1).max(50).default(20).describe("Max tasks to return, newest first."),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async (args) => run(async () => client.listOpenTasks(args.network as NetworkName, args.limit))
+  );
+
   return server;
 }
 

@@ -52,6 +52,7 @@ const TASK_STATUS_NAMES: Record<number, string> = {
 const ESCROW_READ_ABI = [
   "function getTask(bytes32 taskId) external view returns (tuple(address poster, address executor, uint256 rewardUsdc, uint256 executorBond, bytes32 specHash, bytes32 resultHash, uint8 status, uint256 createdAt, uint256 acceptedAt, uint256 verifiedAt, string verifierNote))",
   "function taskCount() external view returns (uint256)",
+  "event TaskCreated(bytes32 indexed taskId, address poster, uint256 rewardUsdc, bytes32 specHash)",
 ];
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -186,6 +187,39 @@ export function createClient(env: NodeJS.ProcessEnv = process.env) {
         escrow_contract: NETWORKS[network].escrow,
         explorer_url: `${NETWORKS[network].explorerBase}/address/${NETWORKS[network].escrow}`,
       };
+    },
+
+    async listOpenTasks(network: NetworkName, limit = 20): Promise<Record<string, unknown>> {
+      const c = contractFor(network);
+      let logs: any[] = [];
+      try {
+        const provider = c.runner as JsonRpcProvider;
+        const latest = await provider.getBlockNumber();
+        for (let to = latest; to > Math.max(0, latest - 2_000_000); to -= 100_000) {
+          logs.push(...(await c.queryFilter(c.filters.TaskCreated(), Math.max(0, to - 99_999), to)));
+        }
+      } catch (err) {
+        throw new EscrixError(`On-chain read failed on ${NETWORKS[network].label} (${err instanceof Error ? (err as any).shortMessage || err.message : String(err)}). Retry shortly.`);
+      }
+      const ids = [...new Set(logs.map((l: any) => l.args.taskId as string))];
+      const open: Record<string, unknown>[] = [];
+      for (const taskId of ids) {
+        const t = await c.getTask(taskId);
+        if (Number(t.status) !== 0) continue;
+        let spec: unknown = null;
+        try { spec = await apiRequest("GET", `/v1/specs/${t.specHash}`); } catch { /* spec may be missing */ }
+        open.push({
+          task_id: taskId,
+          reward_usdc: formatUsdc(BigInt(t.rewardUsdc)),
+          bond_usdc: formatUsdc((BigInt(t.rewardUsdc) * 500n) / 10_000n),
+          poster: t.poster,
+          spec_hash: t.specHash,
+          spec,
+          created_at: unixToIso(BigInt(t.createdAt)),
+        });
+      }
+      open.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+      return { network, open_count: open.length, tasks: open.slice(0, limit), board_url: "https://escrix.dev/tasks.html" };
     },
 
     async taskCount(network: NetworkName): Promise<bigint> {
