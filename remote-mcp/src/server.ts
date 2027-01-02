@@ -8,10 +8,11 @@
  *
  * Tool surface (deliberately smaller than the stdio server):
  *   escrix_health, escrix_create_spec, escrix_get_spec,
- *   escrix_get_task, escrix_task_count
+ *   escrix_get_task, escrix_task_count, escrix_list_open_tasks,
+ *   escrix_submit_result (stores the implementation, returns result_hash;
+ *     anti-spam: only for on-chain ACCEPTED tasks, rate-limited like
+ *     create_spec, 100k char cap)
  * Excluded:
- *   escrix_submit_result — executor write path; re-add behind OAuth identity
- *     (tier 2) so result storage cannot be spammed anonymously.
  *   escrix_verify_result — operator-only, never exposed remotely.
  * This server holds no keys and never moves funds. Funding a task and
  * submitting a result on-chain stay with the user's own wallet / @escrix/sdk.
@@ -61,7 +62,7 @@ function buildServer(): McpServer {
     {
       instructions: [
         "Escrix is programmable escrow for agent-to-agent work on Base: a poster locks USDC against a task spec, an executor delivers, and deterministic sandbox verification decides release or refund.",
-        "Typical flow: 1) escrix_create_spec stores the spec and returns spec_hash. 2) The poster funds the task on-chain (USDC approve + EscrixEscrow.createTask(spec_hash, reward) — use @escrix/sdk or any wallet; this MCP server never moves funds). 3) An executor accepts on-chain (5% bond) and submits its implementation; the Escrix watcher verifies automatically. 4) Poll escrix_get_task for VERIFIED_PASS / VERIFIED_FAIL.",
+        "Typical flow: 1) escrix_create_spec stores the spec and returns spec_hash. 2) The poster funds the task on-chain (USDC approve + EscrixEscrow.createTask(spec_hash, reward) — use @escrix/sdk or any wallet; this MCP server never moves funds). 3) An executor accepts on-chain (5% bond), delivers via escrix_submit_result to get result_hash, then calls submitResult(task_id, result_hash) on-chain; the Escrix watcher verifies automatically. 4) Poll escrix_get_task for VERIFIED_PASS / VERIFIED_FAIL.",
         `Beta guardrails: tasks are capped at $${BETA_MAX_REWARD_USDC} while the escrow contract is unaudited. Verification receipts (status, verifier note, timestamps) are public on-chain.`,
         "Use baseSepolia for free end-to-end testing before touching mainnet funds.",
       ].join("\n\n"),
@@ -194,6 +195,22 @@ function buildServer(): McpServer {
     async (args) => run(async () => client.listOpenTasks(args.network as NetworkName, args.limit))
   );
 
+  server.registerTool(
+    "escrix_submit_result",
+    {
+      title: "Submit an implementation for an accepted task",
+      description:
+        "Deliver work for a task you have already accepted on-chain (5% bond posted): stores the implementation and returns result_hash. Then call EscrixEscrow.submitResult(task_id, result_hash) on-chain with the executor wallet — that signature is the delivery; the watcher verifies automatically against the pinned tests and releases or refunds. Only ACCEPTED tasks can receive results.",
+      inputSchema: {
+        network: networkSchema,
+        task_id: bytes32("task_id"),
+        implementation: z.string().min(1).max(100_000).describe("The implementation source code (e.g. the Python function) that should pass the task's pinned tests."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (args) => run(async () => client.submitResult(args.network as NetworkName, args.task_id, args.implementation))
+  );
+
   return server;
 }
 
@@ -233,7 +250,7 @@ function rateLimit(req: Request, res: Response, next: NextFunction): void {
   }
   bucket.count += 1;
   const isCreateSpec =
-    req.body?.method === "tools/call" && req.body?.params?.name === "escrix_create_spec";
+    req.body?.method === "tools/call" && ["escrix_create_spec", "escrix_submit_result"].includes(req.body?.params?.name);
   if (isCreateSpec) bucket.specCount += 1;
 
   if (bucket.count > RATE_LIMIT || bucket.specCount > CREATE_SPEC_LIMIT) {

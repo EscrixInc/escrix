@@ -189,6 +189,32 @@ export function createClient(env: NodeJS.ProcessEnv = process.env) {
       };
     },
 
+
+    async submitResult(network: NetworkName, taskId: string, implementation: string): Promise<Record<string, unknown>> {
+      assertBytes32(taskId, "task_id");
+      if (!implementation || implementation.length > 100_000) {
+        throw new EscrixError("implementation must be non-empty source code, at most 100k characters.");
+      }
+      // Anti-spam: only store results for tasks that exist on-chain and have
+      // been accepted (bond posted). Anonymous storage for arbitrary IDs is
+      // rejected here, before anything is written.
+      const task = await this.getTask(network, taskId);
+      if (task.status !== "ACCEPTED") {
+        throw new EscrixError(
+          `Task ${taskId} is ${task.status}, not ACCEPTED. Accept it on-chain first (5% bond), then submit the result.`
+        );
+      }
+      const json = await apiRequest("POST", "/v1/results", { task_id: taskId, implementation });
+      if (typeof json?.result_hash !== "string") throw new EscrixError("Escrix API did not return a result_hash.");
+      return {
+        task_id: taskId,
+        network,
+        result_hash: json.result_hash,
+        next_step: "Call EscrixEscrow.submitResult(task_id, result_hash) on-chain with the executor wallet; the watcher then verifies automatically.",
+        escrow_contract: NETWORKS[network].escrow,
+      };
+    },
+
     async listOpenTasks(network: NetworkName, limit = 20): Promise<Record<string, unknown>> {
       const c = contractFor(network);
       let logs: any[] = [];
