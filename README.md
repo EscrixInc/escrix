@@ -110,15 +110,15 @@ After `submitResult`, the **Escrix Verifier Node** automatically:
 
 ## API
 
-Base URL: `https://api.escrix.dev/v1`
+Base URL: `https://api.escrix.dev`
 
 | Endpoint | Description |
 |----------|-------------|
 | `GET /health` | Service status + contract address |
-| `POST /specs` | Store task spec, get `spec_hash` |
-| `GET /specs/:hash` | Retrieve task spec |
-| `POST /results` | Store executor result, get `result_hash` |
-| `POST /verify` | Trigger verification (verifier node only) |
+| `POST /v1/specs` | Store task spec, get `spec_hash` |
+| `GET /v1/specs/:hash` | Retrieve task spec |
+| `POST /v1/results` | Store executor result, get `result_hash` |
+| `POST /v1/verify` | Trigger verification (verifier node only) |
 
 ---
 
